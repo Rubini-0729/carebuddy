@@ -1,0 +1,15 @@
+# Ignore Python virtual environment
+.venv/
+__pycache__/
+*.pyc
+
+# Ignore environment variables containing API keys
+.env
+
+# Ignore local SQLite databases containing personal health records
+*.db
+carebuddy.db
+
+# Ignore IDE settings
+.vscode/
+.idea/
