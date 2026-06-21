@@ -1,5 +1,9 @@
 # CareBuddy - Secure Health & Medication AI Concierge
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Cloud%20Run-blue?logo=googlecloud)](https://carebuddy-753092218947.us-central1.run.app)
+
+🌐 **Live App:** https://carebuddy-753092218947.us-central1.run.app
+
 ![CareBuddy Demo](docs/carebuddy_demo_screenshot.png)
 
 CareBuddy is a safe, secure, and user-centric personal health concierge agent designed to simplify medication tracking, monitor wellness symptoms, and check for drug-drug interactions. By keeping all user data locally on their system, encrypting Personal Health Information (PHI) at rest, and generating a security audit log, CareBuddy shows how AI agents can protect user privacy.
