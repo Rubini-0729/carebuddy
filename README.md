@@ -1,5 +1,7 @@
 # CareBuddy - Secure Health & Medication AI Concierge
 
+![CareBuddy Demo](docs/carebuddy_demo_screenshot.png)
+
 CareBuddy is a safe, secure, and user-centric personal health concierge agent designed to simplify medication tracking, monitor wellness symptoms, and check for drug-drug interactions. By keeping all user data locally on their system, encrypting Personal Health Information (PHI) at rest, and generating a security audit log, CareBuddy shows how AI agents can protect user privacy.
 
 This project is built for the **Concierge Agents** track of the Kaggle AI Agents course capstone.
@@ -138,3 +140,26 @@ python carebuddy_cli.py --audit
 ## Medical & Security Disclaimer
 1. **No Medical Advice:** CareBuddy is an AI wellness coordinator. It does not provide medical diagnoses or treatment recommendations. For severe symptoms, always consult a licensed doctor.
 2. **Local Security:** All data encryption keys are stored locally on the host machine. If you delete or lose the `.env` file or encryption keys, your local data cannot be recovered.
+
+---
+
+## Key Features (v2 — Profiles & Advanced Security)
+
+### 🔐 Secure Multi-User Profiles
+- Any number of patients can create a personal profile on a single CareBuddy installation (e.g., Mom, Dad, Alice, Bob).
+- Each profile is locked behind a **4-digit Security PIN** stored as a **PBKDF2-HMAC-SHA256 hash** with a unique cryptographic salt per user.
+- Sensitive profile fields (Full Name, Date of Birth, Blood Type, Allergies, Emergency Contact, Medical History) are encrypted with **AES-256 Fernet** at rest.
+
+### 🆘 Emergency SOS Medical Card
+- Accessible from the lock screen *without a PIN* — for use by first responders in emergencies.
+- Instantly displays Blood Type, Allergies, Chronic Conditions, and Emergency Contact.
+- All SOS accesses are audit-logged with timestamp for compliance.
+
+### 💊 Medication Adherence Checklist
+- A **"Take"** button on each medication card allows patients to check off a dose as taken for the day.
+- Each check-in is recorded in the Symptom/Wellness Log and highlighted on the medication card.
+
+### 🛡️ Full Data Separation
+- All medication, symptom, and audit log records are partitioned by username at the database query level.
+- Profile A can never see or access Profile B's data.
+- Python `contextvars.ContextVar` ensures user context is correctly propagated through async ADK runner tasks and MCP tool calls without leaking between concurrent requests.

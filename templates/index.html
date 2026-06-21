@@ -12,7 +12,7 @@
     <!-- FontAwesome for icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Custom Style Sheet -->
-    <link rel="stylesheet" href="/static/css/styles.css">
+    <link rel="stylesheet" href="/static/css/styles.css?v=2.2">
 </head>
 <body>
     <div class="app-container">
@@ -27,9 +27,28 @@
                     <span class="tagline">Secure Local Health Concierge</span>
                 </div>
             </div>
-            <div class="security-status-badge">
-                <span class="pulse-indicator"></span>
-                <i class="fa-solid fa-shield-halved"></i> Local AES-256 Active
+            
+            <div class="header-controls">
+                <div class="security-status-badge">
+                    <span class="pulse-indicator"></span>
+                    <i class="fa-solid fa-shield-halved"></i> AES-256 Active
+                </div>
+                
+                <!-- Unlocked User Avatar Card -->
+                <div class="user-avatar-card" id="header-user-card" style="display: none;" onclick="openProfileModal()">
+                    <i class="fa-solid fa-user-shield"></i>
+                    <span class="username-display" id="header-username">Guest</span>
+                </div>
+                
+                <!-- Emergency Medical Card Quick Access -->
+                <button class="emergency-quick-btn" id="emergency-quick-btn" onclick="openEmergencyInfoQuick()" title="Emergency Medical Info">
+                    <i class="fa-solid fa-kit-medical"></i> SOS
+                </button>
+                
+                <!-- Lock Button -->
+                <button class="lock-btn" id="lock-app-btn" onclick="lockProfile()" style="display: none;" title="Lock Console">
+                    <i class="fa-solid fa-lock"></i> Lock
+                </button>
             </div>
         </header>
 
@@ -49,7 +68,7 @@
                         </div>
                         <div class="message-bubble">
                             <p>Hello! I am your CareBuddy health and medication concierge. All our data is stored locally and fully encrypted using AES-256.</p>
-                            <p>How can I help you today? You can ask me to log medications, track your symptoms, or check for potential drug interactions.</p>
+                            <p>Please log in or unlock your profile using the security screen to view your health details and chat with me.</p>
                         </div>
                     </div>
                 </div>
@@ -61,8 +80,8 @@
                 </div>
 
                 <form class="chat-input-area" id="chat-form" onsubmit="event.preventDefault();">
-                    <input type="text" id="chat-input-field" placeholder="Type a message (e.g. 'Add Metformin 500mg daily' or 'Check if aspirin interacts with warfarin')..." required autocomplete="off">
-                    <button type="submit" id="chat-send-btn" aria-label="Send message">
+                    <input type="text" id="chat-input-field" placeholder="Select/unlock a profile to start..." required autocomplete="off" disabled>
+                    <button type="submit" id="chat-send-btn" aria-label="Send message" disabled>
                         <i class="fa-solid fa-paper-plane"></i>
                     </button>
                 </form>
@@ -74,15 +93,15 @@
                 <section class="data-panel glass-panel" aria-label="Medications List">
                     <div class="panel-header">
                         <h2><i class="fa-solid fa-pills"></i> Current Medications</h2>
-                        <button class="action-btn" id="refresh-meds-btn" onclick="loadMedications()" aria-label="Refresh medications list">
+                        <button class="action-btn" id="refresh-meds-btn" onclick="loadMedications()" aria-label="Refresh medications list" disabled>
                             <i class="fa-solid fa-arrows-rotate"></i>
                         </button>
                     </div>
                     <div class="medications-grid" id="medications-grid-container">
                         <!-- Filled dynamically -->
                         <div class="empty-state">
-                            <i class="fa-solid fa-prescription-bottle"></i>
-                            <p>No medications logged yet. Tell CareBuddy to add one!</p>
+                            <i class="fa-solid fa-lock"></i>
+                            <p>Unlock profile to load medications.</p>
                         </div>
                     </div>
                 </section>
@@ -91,15 +110,15 @@
                 <section class="data-panel glass-panel" aria-label="Symptom History">
                     <div class="panel-header">
                         <h2><i class="fa-solid fa-clipboard-list"></i> Symptom & wellness Log</h2>
-                        <button class="action-btn" id="refresh-symptoms-btn" onclick="loadSymptoms()" aria-label="Refresh symptom history">
+                        <button class="action-btn" id="refresh-symptoms-btn" onclick="loadSymptoms()" aria-label="Refresh symptom history" disabled>
                             <i class="fa-solid fa-arrows-rotate"></i>
                         </button>
                     </div>
                     <div class="symptom-list" id="symptoms-list-container">
                         <!-- Filled dynamically -->
                         <div class="empty-state">
-                            <i class="fa-solid fa-chart-line"></i>
-                            <p>No symptoms logged recently.</p>
+                            <i class="fa-solid fa-lock"></i>
+                            <p>Unlock profile to load symptom log.</p>
                         </div>
                     </div>
                 </section>
@@ -108,7 +127,7 @@
                 <section class="data-panel glass-panel" aria-label="Security Audit Logs">
                     <div class="panel-header">
                         <h2><i class="fa-solid fa-list-check"></i> Security & Encryption Audit Trail</h2>
-                        <button class="action-btn" id="refresh-audit-btn" onclick="loadAuditLogs()" aria-label="Refresh security audit logs">
+                        <button class="action-btn" id="refresh-audit-btn" onclick="loadAuditLogs()" aria-label="Refresh security audit logs" disabled>
                             <i class="fa-solid fa-arrows-rotate"></i>
                         </button>
                     </div>
@@ -123,7 +142,7 @@
                                 </tr>
                             </thead>
                             <tbody id="audit-logs-body">
-                                <!-- Filled dynamically -->
+                                <tr><td colspan="4" style="text-align:center;">Unlock profile to view security logs.</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -131,7 +150,298 @@
             </div>
         </main>
     </div>
+
+    <!-- LOCK SCREEN OVERLAY -->
+    <div class="lock-overlay" id="lock-overlay">
+        <div class="lock-card glass-panel animate-fade-in">
+            <div class="lock-logo">
+                <i class="fa-solid fa-user-lock"></i>
+                <h2>Security Console</h2>
+                <p>CareBuddy Local Encrypted Data Gate</p>
+            </div>
+            
+            <!-- Profile Selector / Login View -->
+            <div id="login-view">
+                <form id="login-form" onsubmit="handleUnlock(event)">
+                    <div class="form-group">
+                        <label>Select Profile</label>
+                        <div class="profiles-grid" id="lock-profiles-grid">
+                            <!-- Clickable profile cards will be loaded here dynamically -->
+                        </div>
+                        <input type="hidden" id="profile-select" value="" required>
+                    </div>
+                    
+                    <!-- PIN Group (Hidden until profile is clicked) -->
+                    <div class="form-group" id="pin-input-group" style="display: none; margin-top: 1.5rem; transition: var(--transition-smooth);">
+                        <label for="pin-input">Security PIN for <span id="pin-target-name" style="color:var(--color-primary-light); font-weight:600;"></span></label>
+                        <input type="password" id="pin-input" class="form-input pin-field" pattern="[0-9]{4}" maxlength="4" placeholder="••••" required autocomplete="off">
+                    </div>
+                    
+                    <div class="error-msg" id="login-error-msg" style="display: none;"></div>
+                    <button type="submit" class="submit-btn" id="unlock-submit-btn" style="display: none; margin-top: 1rem;"><i class="fa-solid fa-unlock-keyhole"></i> Unlock Profile</button>
+                </form>
+                
+                <div class="divider"><span>OR</span></div>
+                
+                <button class="secondary-btn" onclick="showCreateView()"><i class="fa-solid fa-user-plus"></i> Create New Profile</button>
+            </div>
+
+            <!-- Create Profile View -->
+            <div id="create-view" style="display: none;">
+                <h3 class="view-title"><i class="fa-solid fa-user-plus"></i> Register Profile</h3>
+                <form id="create-form" onsubmit="handleCreateProfile(event)">
+                    <!-- Section 1: Account Setup -->
+                    <div class="form-section">
+                        <div class="section-title"><i class="fa-solid fa-shield-halved"></i> Security & Identification</div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="new-username">Username / Nickname</label>
+                                <input type="text" id="new-username" class="form-input" placeholder="e.g. mom, dad, alice" required pattern="[a-zA-Z0-9_]{3,15}">
+                            </div>
+                            <div class="form-group">
+                                <label for="new-pin">4-Digit Security PIN</label>
+                                <input type="password" id="new-pin" class="form-input" pattern="[0-9]{4}" maxlength="4" placeholder="e.g. 1234" required autocomplete="off">
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Section 2: Demographics -->
+                    <div class="form-section">
+                        <div class="section-title"><i class="fa-solid fa-address-card"></i> Demographics</div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="new-fullname">Full Name</label>
+                                <input type="text" id="new-fullname" class="form-input" placeholder="e.g. Jane Doe" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="new-dob">Date of Birth</label>
+                                <input type="date" id="new-dob" class="form-input" required>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Section 3: Medical Summary -->
+                    <div class="form-section">
+                        <div class="section-title"><i class="fa-solid fa-heart-pulse"></i> Critical Medical Details</div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="new-blood">Blood Type</label>
+                                <select id="new-blood" class="form-input" required>
+                                    <option value="" disabled selected>Select...</option>
+                                    <option value="A+">A+</option>
+                                    <option value="A-">A-</option>
+                                    <option value="B+">B+</option>
+                                    <option value="B-">B-</option>
+                                    <option value="AB+">AB+</option>
+                                    <option value="AB-">AB-</option>
+                                    <option value="O+">O+</option>
+                                    <option value="O-">O-</option>
+                                    <option value="Unknown">Unknown</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="new-allergies">Allergies (Comma separated)</label>
+                                <input type="text" id="new-allergies" class="form-input" placeholder="e.g. Penicillin, Peanuts, None">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Section 4: Emergency Contacts -->
+                    <div class="form-section">
+                        <div class="section-title"><i class="fa-solid fa-kit-medical"></i> Emergency & History</div>
+                        <div class="form-group">
+                            <label for="new-emergency">Emergency Contact (Name & Phone)</label>
+                            <input type="text" id="new-emergency" class="form-input" placeholder="e.g. John Doe: 555-0199" required>
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label for="new-conditions">Chronic Conditions / Medical Notes</label>
+                            <input type="text" id="new-conditions" class="form-input" placeholder="e.g. Hypertension, Asthma, None">
+                        </div>
+                    </div>
+                    
+                    <div class="error-msg" id="create-error-msg" style="display: none;"></div>
+                    
+                    <div class="button-row">
+                        <button type="button" class="secondary-btn" onclick="showLoginView()"><i class="fa-solid fa-arrow-left"></i> Cancel</button>
+                        <button type="submit" class="submit-btn"><i class="fa-solid fa-floppy-disk"></i> Register Profile</button>
+                    </div>
+                </form>
+            </div>
+            
+            <!-- Quick SOS card displayed directly on lock screen in emergencies! -->
+            <button class="lock-emergency-sos-btn" onclick="openEmergencyInfoQuick()"><i class="fa-solid fa-kit-medical"></i> Quick SOS Medical Card</button>
+        </div>
+    </div>
+
+    <!-- VIEW/EDIT PROFILE DETAILS MODAL -->
+    <div class="modal-overlay" id="profile-modal" style="display: none;">
+        <div class="modal-card glass-panel" style="max-width: 650px;">
+            <div class="modal-header">
+                <h2><i class="fa-solid fa-user-gear"></i> Secure Profile Settings</h2>
+                <button class="close-btn" onclick="closeProfileModal()">&times;</button>
+            </div>
+            <div class="modal-body" style="max-height: 80vh; overflow-y: auto; padding: 1.5rem;">
+                <form id="edit-profile-form" onsubmit="handleUpdateProfile(event)">
+                    <!-- Section 1: Security -->
+                    <div class="form-section">
+                        <div class="section-title"><i class="fa-solid fa-shield-halved"></i> Profile Credentials</div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>Username (Fixed)</label>
+                                <input type="text" id="edit-username" class="form-input" readonly style="background: rgba(255,255,255,0.05); cursor: not-allowed;">
+                            </div>
+                            <div class="form-group">
+                                <label for="edit-new-pin">New 4-Digit PIN (Optional)</label>
+                                <input type="password" id="edit-new-pin" class="form-input" pattern="[0-9]{4}" maxlength="4" placeholder="Leave blank to keep current" autocomplete="off">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Section 2: Demographics -->
+                    <div class="form-section">
+                        <div class="section-title"><i class="fa-solid fa-address-card"></i> Demographics</div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="edit-fullname">Full Name</label>
+                                <input type="text" id="edit-fullname" class="form-input" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="edit-dob">Date of Birth</label>
+                                <input type="date" id="edit-dob" class="form-input" required>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Section 3: Medical Summary -->
+                    <div class="form-section">
+                        <div class="section-title"><i class="fa-solid fa-heart-pulse"></i> Critical Medical Details</div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="edit-blood">Blood Type</label>
+                                <select id="edit-blood" class="form-input" required>
+                                    <option value="A+">A+</option>
+                                    <option value="A-">A-</option>
+                                    <option value="B+">B+</option>
+                                    <option value="B-">B-</option>
+                                    <option value="AB+">AB+</option>
+                                    <option value="AB-">AB-</option>
+                                    <option value="O+">O+</option>
+                                    <option value="O-">O-</option>
+                                    <option value="Unknown">Unknown</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="edit-allergies">Allergies</label>
+                                <input type="text" id="edit-allergies" class="form-input" required>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Section 4: Emergency Contacts -->
+                    <div class="form-section">
+                        <div class="section-title"><i class="fa-solid fa-kit-medical"></i> Emergency & History</div>
+                        <div class="form-group">
+                            <label for="edit-emergency">Emergency Contact</label>
+                            <input type="text" id="edit-emergency" class="form-input" required>
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label for="edit-conditions">Chronic Conditions / History</label>
+                            <input type="text" id="edit-conditions" class="form-input" required>
+                        </div>
+                    </div>
+
+                    <!-- Section 5: Save & Validate -->
+                    <div class="form-section" style="background: rgba(59, 130, 246, 0.05); border-color: rgba(59, 130, 246, 0.2);">
+                        <div class="section-title" style="color: var(--color-primary-light);"><i class="fa-solid fa-key"></i> Confirm Action</div>
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label for="edit-pin">Current 4-Digit Security PIN (Required to save)</label>
+                            <input type="password" id="edit-pin" class="form-input pin-field" pattern="[0-9]{4}" maxlength="4" placeholder="••••" required autocomplete="off">
+                        </div>
+                    </div>
+                    
+                    <div class="msg-box" id="edit-msg-box" style="display: none;"></div>
+                    
+                    <button type="submit" class="submit-btn" style="margin-bottom: 1.5rem;"><i class="fa-solid fa-check"></i> Save Profile Details</button>
+                </form>
+
+                <div class="divider"><span>ADVANCED SETTINGS</span></div>
+
+                <!-- Section 6: Advanced Actions -->
+                <div class="form-section" style="border-color: rgba(239, 68, 68, 0.2); background: rgba(239, 68, 68, 0.02);">
+                    <div class="section-title" style="color: var(--color-danger);"><i class="fa-solid fa-triangle-exclamation"></i> Danger Zone</div>
+                    <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:1rem;">Manage your local data export, download, or delete your health profile.</p>
+                    
+                    <div class="button-row">
+                        <button type="button" class="secondary-btn" onclick="handleExportProfile()" style="background: rgba(59, 130, 246, 0.1); border-color: rgba(59, 130, 246, 0.3); color: var(--color-primary-light);"><i class="fa-solid fa-file-export"></i> Export Health Data</button>
+                        <button type="button" class="submit-btn" onclick="handleDeleteProfile()" style="background: linear-gradient(135deg, var(--color-danger), #b91c1c); box-shadow: 0 4px 15px rgba(239, 68, 68, 0.2);"><i class="fa-solid fa-trash-can"></i> Delete Profile</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SOS EMERGENCY MEDICAL CARD MODAL -->
+    <div class="modal-overlay" id="sos-modal" style="display: none;">
+        <div class="modal-card glass-panel emergency-card-style">
+            <div class="modal-header emergency-header">
+                <h2><i class="fa-solid fa-hospital-user"></i> EMERGENCY MEDICAL CARD</h2>
+                <button class="close-btn" onclick="closeEmergencyInfoQuick()">&times;</button>
+            </div>
+            <div class="modal-body text-center">
+                <div class="emergency-icon-banner">
+                    <i class="fa-solid fa-kit-medical"></i>
+                </div>
+                
+                <div id="sos-profile-select-container">
+                    <p style="margin-bottom:1rem; font-size:0.95rem;">Select profile to show emergency details:</p>
+                    <select id="sos-profile-select" class="form-input" style="max-width:300px; margin: 0 auto 1.5rem auto;" onchange="loadEmergencyCardDetails()">
+                        <option value="" disabled selected>Select...</option>
+                    </select>
+                </div>
+                
+                <div id="sos-details" style="display: none;">
+                    <table class="emergency-table">
+                        <tr>
+                            <th>Patient Full Name</th>
+                            <td id="sos-name" class="highlight-text">Loading...</td>
+                        </tr>
+                        <tr>
+                            <th>Date of Birth</th>
+                            <td id="sos-dob">Loading...</td>
+                        </tr>
+                        <tr>
+                            <th>Blood Type</th>
+                            <td id="sos-blood" class="highlight-text blood-type-badge">O+</td>
+                        </tr>
+                        <tr>
+                            <th>Critical Allergies</th>
+                            <td id="sos-allergies" class="danger-text font-bold">Loading...</td>
+                        </tr>
+                        <tr>
+                            <th>Chronic Conditions</th>
+                            <td id="sos-conditions">Loading...</td>
+                        </tr>
+                        <tr>
+                            <th>Emergency Contact</th>
+                            <td id="sos-contact" class="highlight-text font-bold">Loading...</td>
+                        </tr>
+                    </table>
+                    
+                    <div class="sos-footer-notice">
+                        <i class="fa-solid fa-circle-exclamation"></i>
+                        This card contains AES-256 decrypted patient information for first-responder utility.
+                    </div>
+                </div>
+                
+                <div id="sos-no-profiles" style="display: none; padding: 2rem 0;">
+                    <p><i class="fa-solid fa-circle-xmark danger-text" style="font-size:2rem; margin-bottom:1rem;"></i></p>
+                    <p>No user profiles are registered on this CareBuddy console.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Custom JS -->
-    <script src="/static/js/app.js"></script>
+    <script src="/static/js/app.js?v=2.2"></script>
 </body>
 </html>

@@ -1,6 +1,7 @@
 import os
 import sqlite3
 import datetime
+import hashlib
 from cryptography.fernet import Fernet
 
 # Database file path
@@ -51,10 +52,34 @@ def get_db_connection():
     conn.row_factory = sqlite3.Row
     return conn
 
+def hash_pin(pin: str, salt: str = None) -> tuple[str, str]:
+    """Hashes a 4-digit PIN using PBKDF2 with SHA-256 for secure verification."""
+    if salt is None:
+        salt = os.urandom(16).hex()
+    hash_obj = hashlib.pbkdf2_hmac('sha256', pin.encode(), salt.encode(), 100000)
+    return hash_obj.hex(), salt
+
 def init_db():
     """Initializes the SQLite tables and seeds the drug interactions."""
     conn = get_db_connection()
     cursor = conn.cursor()
+    
+    # 0. User Profiles table
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS profiles (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT UNIQUE NOT NULL,
+        pin_hash TEXT NOT NULL,
+        salt TEXT NOT NULL,
+        full_name_enc TEXT,
+        dob_enc TEXT,
+        blood_type_enc TEXT,
+        allergies_enc TEXT,
+        emergency_contact_enc TEXT,
+        medical_history_enc TEXT,
+        created_at TEXT NOT NULL
+    )
+    """)
     
     # 1. Medications table
     cursor.execute("""
@@ -65,7 +90,8 @@ def init_db():
         frequency_enc TEXT NOT NULL,
         start_date TEXT,
         end_date TEXT,
-        created_at TEXT NOT NULL
+        created_at TEXT NOT NULL,
+        username TEXT DEFAULT 'default_user'
     )
     """)
     
@@ -76,7 +102,8 @@ def init_db():
         symptom_enc TEXT NOT NULL,
         severity INTEGER NOT NULL, -- 1 to 5 scale
         notes_enc TEXT,
-        logged_at TEXT NOT NULL
+        logged_at TEXT NOT NULL,
+        username TEXT DEFAULT 'default_user'
     )
     """)
     
@@ -87,7 +114,8 @@ def init_db():
         timestamp TEXT NOT NULL,
         user TEXT NOT NULL,
         action_enc TEXT NOT NULL,
-        status TEXT NOT NULL
+        status TEXT NOT NULL,
+        username TEXT DEFAULT 'default_user'
     )
     """)
     
@@ -102,6 +130,13 @@ def init_db():
     )
     """)
     
+    # Migrations for existing databases: Add username column to old tables
+    for table in ["medications", "symptoms", "audit_logs"]:
+        try:
+            cursor.execute(f"ALTER TABLE {table} ADD COLUMN username TEXT DEFAULT 'default_user'")
+        except sqlite3.OperationalError:
+            pass  # Column already exists
+            
     # Seed drug interactions if table is empty
     cursor.execute("SELECT COUNT(*) FROM drug_interactions")
     if cursor.fetchone()[0] == 0:
@@ -130,9 +165,9 @@ def init_db():
     conn.close()
     
     # Log initialization audit log
-    log_audit("system", "Initialized Database & Seeded Drug Interactions", "SUCCESS")
+    log_audit("system", "Initialized Database & Seeded Drug Interactions", "SUCCESS", "system")
 
-def log_audit(user: str, action: str, status: str):
+def log_audit(user: str, action: str, status: str, username: str = 'default_user'):
     """Logs an action to the audit logs table with encryption."""
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -141,14 +176,14 @@ def log_audit(user: str, action: str, status: str):
     action_enc = encrypt(action)
     
     cursor.execute(
-        "INSERT INTO audit_logs (timestamp, user, action_enc, status) VALUES (?, ?, ?, ?)",
-        (timestamp, user, action_enc, status)
+        "INSERT INTO audit_logs (timestamp, user, action_enc, status, username) VALUES (?, ?, ?, ?, ?)",
+        (timestamp, user, action_enc, status, username)
     )
     conn.commit()
     conn.close()
 
 # CRUD operations for medications
-def db_add_medication(name: str, dosage: str, frequency: str, start_date: str = None, end_date: str = None) -> int:
+def db_add_medication(name: str, dosage: str, frequency: str, start_date: str = None, end_date: str = None, username: str = 'default_user') -> int:
     """Adds a new medication to the database (fields are encrypted)."""
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -159,25 +194,25 @@ def db_add_medication(name: str, dosage: str, frequency: str, start_date: str = 
     created_at = datetime.datetime.now().isoformat()
     
     cursor.execute(
-        "INSERT INTO medications (name_enc, dosage_enc, frequency_enc, start_date, end_date, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-        (name_enc, dosage_enc, frequency_enc, start_date, end_date, created_at)
+        "INSERT INTO medications (name_enc, dosage_enc, frequency_enc, start_date, end_date, created_at, username) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (name_enc, dosage_enc, frequency_enc, start_date, end_date, created_at, username)
     )
     med_id = cursor.lastrowid
     conn.commit()
     conn.close()
     
-    log_audit("user", f"Added Medication: {name} ({dosage})", "SUCCESS")
+    log_audit("user", f"Added Medication: {name} ({dosage})", "SUCCESS", username)
     return med_id
 
-def db_get_medications():
-    """Retrieves and decrypts all medications."""
+def db_get_medications(username: str = 'default_user'):
+    """Retrieves and decrypts all medications for a user."""
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM medications ORDER BY created_at DESC")
+    cursor.execute("SELECT * FROM medications WHERE username = ? ORDER BY created_at DESC", (username,))
     rows = cursor.fetchall()
     conn.close()
     
-    log_audit("agent", "Retrieved medications list", "SUCCESS")
+    log_audit("agent", "Retrieved medications list", "SUCCESS", username)
     
     meds = []
     for row in rows:
@@ -193,7 +228,7 @@ def db_get_medications():
     return meds
 
 # CRUD operations for symptoms
-def db_log_symptom(symptom: str, severity: int, notes: str = "") -> int:
+def db_log_symptom(symptom: str, severity: int, notes: str = "", username: str = 'default_user') -> int:
     """Logs a symptom to the database (fields are encrypted)."""
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -203,25 +238,25 @@ def db_log_symptom(symptom: str, severity: int, notes: str = "") -> int:
     logged_at = datetime.datetime.now().isoformat()
     
     cursor.execute(
-        "INSERT INTO symptoms (symptom_enc, severity, notes_enc, logged_at) VALUES (?, ?, ?, ?)",
-        (symptom_enc, severity, notes_enc, logged_at)
+        "INSERT INTO symptoms (symptom_enc, severity, notes_enc, logged_at, username) VALUES (?, ?, ?, ?, ?)",
+        (symptom_enc, severity, notes_enc, logged_at, username)
     )
     symptom_id = cursor.lastrowid
     conn.commit()
     conn.close()
     
-    log_audit("user", f"Logged Symptom: {symptom} (Severity: {severity})", "SUCCESS")
+    log_audit("user", f"Logged Symptom: {symptom} (Severity: {severity})", "SUCCESS", username)
     return symptom_id
 
-def db_get_symptoms():
-    """Retrieves and decrypts all symptoms."""
+def db_get_symptoms(username: str = 'default_user'):
+    """Retrieves and decrypts all symptoms for a user."""
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM symptoms ORDER BY logged_at DESC")
+    cursor.execute("SELECT * FROM symptoms WHERE username = ? ORDER BY logged_at DESC", (username,))
     rows = cursor.fetchall()
     conn.close()
     
-    log_audit("agent", "Retrieved symptom logs", "SUCCESS")
+    log_audit("agent", "Retrieved symptom logs", "SUCCESS", username)
     
     symptoms = []
     for row in rows:
@@ -235,7 +270,7 @@ def db_get_symptoms():
     return symptoms
 
 # Drug interaction checker
-def db_check_interaction(med_name1: str, med_name2: str):
+def db_check_interaction(med_name1: str, med_name2: str, username: str = 'default_user'):
     """Checks if there is a known interaction between two medications."""
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -247,7 +282,7 @@ def db_check_interaction(med_name1: str, med_name2: str):
     row = cursor.fetchone()
     conn.close()
     
-    log_audit("agent", f"Checked interaction: {med_name1} & {med_name2}", "SUCCESS")
+    log_audit("agent", f"Checked interaction: {med_name1} & {med_name2}", "SUCCESS", username)
     
     if row:
         return {
@@ -260,11 +295,11 @@ def db_check_interaction(med_name1: str, med_name2: str):
     return {"found": False}
 
 # Get security audit logs
-def db_get_audit_logs():
-    """Retrieves and decrypts security audit logs."""
+def db_get_audit_logs(username: str = 'default_user'):
+    """Retrieves and decrypts security audit logs for a user."""
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM audit_logs ORDER BY timestamp DESC LIMIT 100")
+    cursor.execute("SELECT * FROM audit_logs WHERE username = ? ORDER BY timestamp DESC LIMIT 100", (username,))
     rows = cursor.fetchall()
     conn.close()
     
@@ -278,6 +313,185 @@ def db_get_audit_logs():
             "status": row["status"]
         })
     return logs
+
+# Profile Operations
+def db_create_profile(username: str, pin: str, full_name: str, dob: str, blood_type: str, allergies: str, emergency_contact: str, medical_history: str) -> bool:
+    """Creates a new secure user profile with a hashed PIN and encrypted fields."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    
+    # Hash PIN
+    pin_hash, salt = hash_pin(pin)
+    
+    # Encrypt other fields
+    full_name_enc = encrypt(full_name)
+    dob_enc = encrypt(dob)
+    blood_type_enc = encrypt(blood_type)
+    allergies_enc = encrypt(allergies)
+    emergency_contact_enc = encrypt(emergency_contact)
+    medical_history_enc = encrypt(medical_history)
+    created_at = datetime.datetime.now().isoformat()
+    
+    try:
+        cursor.execute(
+            """INSERT INTO profiles (
+                username, pin_hash, salt, full_name_enc, dob_enc, blood_type_enc, 
+                allergies_enc, emergency_contact_enc, medical_history_enc, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (username.strip().lower(), pin_hash, salt, full_name_enc, dob_enc, blood_type_enc, 
+             allergies_enc, emergency_contact_enc, medical_history_enc, created_at)
+        )
+        conn.commit()
+        success = True
+    except sqlite3.IntegrityError:
+        # Username already exists
+        success = False
+    finally:
+        conn.close()
+        
+    if success:
+        log_audit("system", f"Created Profile: {username}", "SUCCESS", username)
+    else:
+        log_audit("system", f"Failed to Create Profile (Exists): {username}", "FAILED", username)
+        
+    return success
+
+def db_verify_profile_pin(username: str, pin: str) -> bool:
+    """Verifies a profile's PIN securely."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    
+    cursor.execute("SELECT pin_hash, salt FROM profiles WHERE username = ?", (username.strip().lower(),))
+    row = cursor.fetchone()
+    conn.close()
+    
+    if not row:
+        log_audit("user", f"Verify PIN failed (Profile not found): {username}", "FAILED", username)
+        return False
+        
+    db_hash = row["pin_hash"]
+    db_salt = row["salt"]
+    
+    calc_hash, _ = hash_pin(pin, db_salt)
+    is_match = (calc_hash == db_hash)
+    
+    if is_match:
+        log_audit("user", f"Profile unlocked: {username}", "SUCCESS", username)
+    else:
+        log_audit("user", f"Failed unlock attempt: {username}", "FAILED", username)
+        
+    return is_match
+
+def db_get_profiles() -> list:
+    """Retrieves all profile names and public usernames for the profile switcher."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT username, full_name_enc FROM profiles ORDER BY username ASC")
+    rows = cursor.fetchall()
+    conn.close()
+    
+    profiles = []
+    for row in rows:
+        profiles.append({
+            "username": row["username"],
+            "full_name": decrypt(row["full_name_enc"])
+        })
+    return profiles
+
+def db_get_profile_detail(username: str) -> dict:
+    """Retrieves and decrypts full profile details."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM profiles WHERE username = ?", (username.strip().lower(),))
+    row = cursor.fetchone()
+    conn.close()
+    
+    if not row:
+        return {}
+        
+    log_audit("agent", f"Retrieved profile details for: {username}", "SUCCESS", username)
+    
+    return {
+        "username": row["username"],
+        "full_name": decrypt(row["full_name_enc"]),
+        "dob": decrypt(row["dob_enc"]),
+        "blood_type": decrypt(row["blood_type_enc"]),
+        "allergies": decrypt(row["allergies_enc"]),
+        "emergency_contact": decrypt(row["emergency_contact_enc"]),
+        "medical_history": decrypt(row["medical_history_enc"]),
+        "created_at": row["created_at"]
+    }
+
+def db_update_profile(username: str, full_name: str, dob: str, blood_type: str, allergies: str, emergency_contact: str, medical_history: str, new_pin: str = None) -> bool:
+    """Updates decrypted profile details, and optionally updates the security PIN."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    
+    full_name_enc = encrypt(full_name)
+    dob_enc = encrypt(dob)
+    blood_type_enc = encrypt(blood_type)
+    allergies_enc = encrypt(allergies)
+    emergency_contact_enc = encrypt(emergency_contact)
+    medical_history_enc = encrypt(medical_history)
+    
+    username_clean = username.strip().lower()
+    
+    try:
+        if new_pin and new_pin.strip():
+            # Hash new PIN
+            pin_hash, salt = hash_pin(new_pin.strip())
+            cursor.execute(
+                """UPDATE profiles SET 
+                    full_name_enc = ?, dob_enc = ?, blood_type_enc = ?, 
+                    allergies_enc = ?, emergency_contact_enc = ?, medical_history_enc = ?,
+                    pin_hash = ?, salt = ?
+                   WHERE username = ?""",
+                (full_name_enc, dob_enc, blood_type_enc, allergies_enc, emergency_contact_enc, medical_history_enc,
+                 pin_hash, salt, username_clean)
+            )
+        else:
+            cursor.execute(
+                """UPDATE profiles SET 
+                    full_name_enc = ?, dob_enc = ?, blood_type_enc = ?, 
+                    allergies_enc = ?, emergency_contact_enc = ?, medical_history_enc = ?
+                   WHERE username = ?""",
+                (full_name_enc, dob_enc, blood_type_enc, allergies_enc, emergency_contact_enc, medical_history_enc, username_clean)
+            )
+        conn.commit()
+        rowcount = cursor.rowcount
+    except Exception as e:
+        rowcount = 0
+    finally:
+        conn.close()
+    
+    if rowcount > 0:
+        log_audit("user", f"Updated Profile: {username}", "SUCCESS", username)
+        return True
+    return False
+
+def db_delete_profile(username: str) -> bool:
+    """Permanently deletes a profile and all its associated medications, symptoms, and audit logs."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    username_clean = username.strip().lower()
+    
+    try:
+        # Delete from all tables scoped to username
+        cursor.execute("DELETE FROM profiles WHERE username = ?", (username_clean,))
+        cursor.execute("DELETE FROM medications WHERE username = ?", (username_clean,))
+        cursor.execute("DELETE FROM symptoms WHERE username = ?", (username_clean,))
+        cursor.execute("DELETE FROM audit_logs WHERE username = ?", (username_clean,))
+        conn.commit()
+        success = True
+    except Exception as e:
+        success = False
+    finally:
+        conn.close()
+        
+    if success:
+        log_audit("system", f"Deleted Profile: {username_clean}", "SUCCESS", "system")
+        
+    return success
 
 if __name__ == "__main__":
     init_db()
