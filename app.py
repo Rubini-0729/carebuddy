@@ -8,7 +8,6 @@ from dotenv import load_dotenv
 
 # Load environment variables
 load_dotenv(override=True)
-print("APP.PY LOADED KEY:", os.environ.get("GEMINI_API_KEY")[:10] + "..." if os.environ.get("GEMINI_API_KEY") else "None")
 
 import secure_db
 import agents
